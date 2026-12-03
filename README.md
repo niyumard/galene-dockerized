@@ -13,7 +13,9 @@ docker compose up -d
 ```
 
 See [compose.yaml](compose.yaml) for configuration details (ports, volumes,
-`network_mode: host` option for production Linux deployments, and CLI flags).
+`network_mode: host` option for production Linux deployments, and CLI flags),
+or [compose.coturn.yaml](compose.coturn.yaml) for an example with a separate
+`coturn` TURN server behind a reverse proxy.
 Images are published to `ghcr.io/niyumard/galene-dockerized`.
 
 ---
