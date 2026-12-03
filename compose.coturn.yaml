@@ -1,0 +1,95 @@
+# Example Compose setup with a separate coturn TURN server behind a reverse proxy.
+#
+# Required environment variables (e.g. in a `.env` file):
+#   PUBLIC_IP=203.0.113.10
+#   TURN_REALM=turn.example.com
+#   TURN_SECRET=change-me-to-a-long-random-secret
+#
+# Also configure Galene to use the external coturn server in `./data/ice-servers.json`:
+#   [
+#     {
+#       "urls": ["turn:turn.example.com:3478?transport=udp", "turn:turn.example.com:3478?transport=tcp"],
+#       "username": "",
+#       "credential": "",
+#       "type": "coturn",
+#       "secret": "<same TURN_SECRET>"
+#     }
+#   ]
+
+services:
+  coturn:
+    image: coturn/coturn:4.16
+    container_name: coturn
+    restart: unless-stopped
+    # Host networking is strongly recommended for coturn: relayed media needs
+    # to report the real host IP, which bridge-mode NAT breaks.
+    network_mode: host
+    cap_add:
+      - SYS_NICE
+    ulimits:
+      nice:
+        soft: -15
+        hard: -15
+    environment:
+      - TURN_PORT=${TURN_PORT:-3478}
+      - TURN_MIN_PORT=${TURN_MIN_PORT:-49152}
+      - TURN_MAX_PORT=${TURN_MAX_PORT:-65535}
+      - TURN_REALM=${TURN_REALM:-turn.example.com}
+      - TURN_SECRET=${TURN_SECRET:?set TURN_SECRET}
+      - PUBLIC_IP=${PUBLIC_IP:?set PUBLIC_IP}
+    entrypoint: ["/bin/sh", "-c"]
+    # Written as a conf file instead of a long CLI flag list so listening/relay/external
+    # IPs are pinned explicitly and coturn's getopt parser does not misparse bare flags.
+    command:
+      - |
+        cat > /var/tmp/turnserver.conf <<EOF
+        listening-port=$$TURN_PORT
+        listening-ip=$$PUBLIC_IP
+        external-ip=$$PUBLIC_IP
+        relay-ip=$$PUBLIC_IP
+        min-port=$$TURN_MIN_PORT
+        max-port=$$TURN_MAX_PORT
+        realm=$$TURN_REALM
+        use-auth-secret
+        static-auth-secret=$$TURN_SECRET
+        fingerprint
+        no-cli
+        cli-password=disabled
+        no-tls
+        no-dtls
+        no-multicast-peers
+        no-loopback-peers
+        pidfile=/var/tmp/turnserver.pid
+        log-file=stdout
+        EOF
+        exec nice -n -2 turnserver -c /var/tmp/turnserver.conf
+
+  galene:
+    image: ghcr.io/niyumard/galene-dockerized:latest
+    container_name: galene
+    restart: unless-stopped
+    depends_on:
+      - coturn
+    cap_add:
+      - SYS_NICE
+    ulimits:
+      nice:
+        soft: -15
+        hard: -15
+      nofile:
+        soft: 65536
+        hard: 65536
+    ports:
+      # Bound to localhost for a TLS-terminating reverse proxy (e.g. nginx/caddy)
+      - "127.0.0.1:${GALENE_HTTP_PORT:-8443}:${GALENE_HTTP_PORT:-8443}"
+    volumes:
+      - ./data:/galene/data
+      - ./groups:/galene/groups
+      - ./recordings:/galene/recordings
+    # `-turn ""` disables Galene's built-in TURN server in favor of coturn via data/ice-servers.json.
+    # `-insecure` serves plain HTTP for the local reverse proxy.
+    command: >
+      -http :${GALENE_HTTP_PORT:-8443}
+      -insecure
+      -turn ""
+      -udp-range ${TURN_MIN_PORT:-49152}-${TURN_MAX_PORT:-65535}
