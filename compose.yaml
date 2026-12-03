@@ -1,0 +1,52 @@
+services:
+  galene:
+    image: ghcr.io/niyumard/galene-dockerized:latest
+    # Uncomment to build locally instead of pulling from GHCR:
+    # build: .
+    container_name: galene
+    restart: unless-stopped
+
+    # For production Linux deployments, host networking is recommended for
+    # WebRTC media and the built-in TURN server to avoid Docker NAT/proxy overhead.
+    # If you enable `network_mode: host`, comment out `ports` and `-udp-range` below.
+    # network_mode: host
+
+    ports:
+      # HTTPS/HTTP web & WebSocket server
+      - "8443:8443/tcp"
+      # Built-in TURN server
+      - "1194:1194/tcp"
+      - "1194:1194/udp"
+      # Single multiplexed UDP port for WebRTC media (see `-udp-range` below)
+      - "1195:1195/udp"
+
+    # Pass Galene CLI flags here.
+    # Add "-insecure" if running behind a TLS-terminating reverse proxy.
+    command:
+      - "-udp-range"
+      - "1195"
+
+    # Persistent state directories (ensure host dirs are writable by UID/GID 1000)
+    volumes:
+      - ./data:/galene/data
+      - ./groups:/galene/groups
+      - ./recordings:/galene/recordings
+
+    # Galene recommends a file descriptor limit of at least 65536
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
+
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+    # Note: remove `--no-check-certificate` and switch to `http://` if using `-insecure`
+    healthcheck:
+      test: ["CMD-SHELL", "wget --no-check-certificate -qO- https://127.0.0.1:8443/public-groups.json >/dev/null || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
