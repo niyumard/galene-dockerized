@@ -1,3 +1,23 @@
+# Galene Dockerized
+
+> **Note:** This project is based on [Galene](https://github.com/jech/galene) and
+> exists solely to provide a Docker image (and an example `compose.yaml`) for it.
+> The Docker configuration, GitHub Actions workflow, and Compose setup in this
+> repository were written with an LLM.
+
+## Docker Quick Start
+
+```sh
+mkdir -p data groups recordings
+docker compose up -d
+```
+
+See [compose.yaml](compose.yaml) for configuration details (ports, volumes,
+`network_mode: host` option for production Linux deployments, and CLI flags).
+Images are published to `ghcr.io/niyumard/galene-dockerized`.
+
+---
+
 # The Galene videoconferencing system
 
 Galene is a fully-featured videoconferencing system that is easy to deploy
