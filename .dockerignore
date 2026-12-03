@@ -1,0 +1,13 @@
+.git
+.github
+.gitignore
+compose.yaml
+Dockerfile
+.dockerignore
+data
+groups
+recordings
+galene
+galenectl/galenectl
+*.md
+CHANGES
